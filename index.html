@@ -5597,32 +5597,20 @@ async function showLake(){
     mirror.drawImage($('year'),0,0,mirror.canvas.width,mirror.canvas.height);
     mirror.clearRect(0,0,mirror.canvas.width,mirror.canvas.height);
   }
-  // 在首张雪湖画面还在屏幕上时提交粒子和雪山的首次绘制，再开始计时。
-  const delta=real-Date.now();
-  if(!document.hidden&&!motion.matches&&(delta<=0||delta>chaseLength+22000)){
-    primeSprint();
-    cover.style.opacity='.972';
-    arcMist();
-    // 预绘真实大小的粒子层，避免首次跨画布合成在奔跑中触发。
-    primingSprint=true;draw(performance.now());
-    await new Promise(resolve=>{
-      let id=0,prev=performance.now(),steady=0;
-      const limit=setTimeout(finish,3370);
-      function finish(){cancelAnimationFrame(id);clearTimeout(limit);primingSprint=false;resolve()}
-      function sample(){
-        const now=performance.now();
-        steady=now-prev<52?steady+1:0;prev=now;
-        if(steady>=7||document.hidden||motion.matches)return finish();
-        draw(now);
-        id=requestAnimationFrame(sample);
-      }
-      id=requestAnimationFrame(sample);
-    });
-  }
+  // 先揭开首张雪湖，避免预热等待把静图停住，看起来像卡住。
   cover.style.removeProperty('opacity');
   document.body.classList.remove('starting');
   cover.classList.add('ready');
   setTimeout(()=>cover.remove(),650);
+  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+  const delta=real-Date.now();
+  if(!document.hidden&&!motion.matches&&(delta<=0||delta>chaseLength+22000)){
+    primeSprint();
+    arcMist();
+    primingSprint=true;
+    draw(performance.now());
+    primingSprint=false;
+  }
   setupOpening();tick();
   const toReal=real-Date.now();
   if(!motion.matches&&(toReal<=0||toReal>chaseLength+22000)&&formationAt<0)startOpening();
@@ -5638,7 +5626,14 @@ if(!motion.matches){
   warm(()=>{if(!powderMaps.length)prepareSmoke()});
 }
 }
-requestAnimationFrame(()=>requestAnimationFrame(showLake));
+requestAnimationFrame(()=>requestAnimationFrame(()=>{
+  Promise.resolve(showLake()).catch(err=>{
+    console.warn(err);
+    const cover=$('firstLake');
+    document.body.classList.remove('starting');
+    if(cover){cover.classList.add('ready');setTimeout(()=>cover.remove(),650)}
+  });
+}));
 
 </script>
 </body>
