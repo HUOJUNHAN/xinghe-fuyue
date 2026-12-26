@@ -4772,8 +4772,7 @@ function frame(now){
     // 首次编译和图形驱动临时阻塞时，保留镜头和蹄声的相位。真实零点从不延迟。
     if(simulation&&mode==='run'&&!hiddenAt){
       const stamp=performance.now(),gap=stamp-lastSprintFrame;
-      if(lastSprintFrame&&gap>104&&(realArrived||real-Date.now()>10000)){
-        simulation+=Math.round(gap-32);
+      if(lastSprintFrame&&gap>104){
         stopSprint();
       }
       lastSprintFrame=stamp;
