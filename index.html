@@ -803,8 +803,9 @@ function connectMix(){
     for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1;
     initReports(c);prepareLifts(c);c.onstatechange=()=>{paintMusic();if(c.state==='running'){if(soundEnabled)startAmbience();startLoop()}};
   }
-  if(startingPage||audio.state==='running')return Promise.resolve();
-  return audio.resume();
+  // 打开页面就尝试启动声音；被浏览器拦住时保持等待，不把声音关掉。
+  if(audio.state!=='running')requestAudio();
+  return Promise.resolve();
 }
 // 首次加载就准备所有声道。若浏览器暂停了音频，首个手势直接恢复同一个上下文。
 let waitForGesture=false,startingPage=false;
@@ -819,24 +820,62 @@ function paintAudio(){
   icon($('soundBtn'),active?'sound':'mute',waitForGesture?'开启声音':enabled?'全部静音':'开启声音',active);
   $('fxOn').checked=soundEnabled;
 }
+let resumeAsked=false;
+function requestAudio(){
+  if(!audio||audio.state==='running'||audio.state==='closed')return;
+  if(resumeAsked)return;
+  resumeAsked=true;
+  let p;
+  // 必须在当前调用里直接 resume，手机浏览器才认这次触摸。
+  try{p=audio.resume()}catch{resumeAsked=false;paintAudio();return}
+  Promise.resolve(p).then(()=>{
+    resumeAsked=false;
+    if(audio.state==='running'){
+      if(soundEnabled)startAmbience();
+      startLoop();
+    }
+    paintMusic();
+  },()=>{resumeAsked=false;paintMusic()});
+}
 function tryAudio(){
   if(!(musicWanted||soundEnabled)||!audio||audio.state==='running')return;
-  audio.resume().then(()=>{paintMusic();startLoop()}).catch(paintMusic);
+  resumeAsked=false;
+  requestAudio();
+}
+// 浏览器若允许自动播放，就在加载后反复尝试，直到声音真正开始。
+function keepTryingAudio(){
+  let tries=0;
+  const timer=setInterval(()=>{
+    tries++;
+    if(!audio||audio.state==='running'||audio.state==='closed'||tries>80||!(musicWanted||soundEnabled)){
+      clearInterval(timer);paintAudio();return;
+    }
+    resumeAsked=false;
+    requestAudio();
+  },400);
+  const retry=()=>{if((musicWanted||soundEnabled)&&audio&&audio.state!=='running'){resumeAsked=false;requestAudio()}};
+  addEventListener('pageshow',retry);
+  addEventListener('focus',retry);
+}
+function unlockFromGesture(e){
+  if(!e.isTrusted||!waitForGesture)return;
+  if(e.target?.closest?.('#soundBtn,#introMusic,#musicBtn,#fxOn'))return;
+  tryAudio();
 }
 function defaultAudio(){
   startingPage=true;
   try{effects(true);toggleMusic(true)}finally{startingPage=false}
+  requestAudio();
+  keepTryingAudio();
 }
 function toggleAll(){
   if(waitForGesture){tryAudio();return}
   fullSound(!(musicWanted||soundEnabled));
 }
 $('fxOn').onchange=()=>effects($('fxOn').checked);
-for(const k of ['pointerdown','pointerup','keydown','touchend','click']){
-  addEventListener(k,e=>{
-    if(e.target?.closest?.('#soundBtn,#introMusic,#musicBtn,#fxOn'))return;
-    if(waitForGesture&&e.isTrusted)tryAudio();
-  },{capture:true,passive:true});
+for(const k of ['pointerdown','pointerup','mousedown','mouseup','keydown','touchstart','touchend','click']){
+  addEventListener(k,unlockFromGesture,{capture:true,passive:true});
+  document.addEventListener(k,unlockFromGesture,{capture:true,passive:true});
 }
 function fxLevel(){
   if(!audio)return;
