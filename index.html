@@ -594,7 +594,8 @@ body.opening #year{filter:none;animation:none}
 const firstFlight=(()=>{
   const video=document.getElementById('flightClip'),cover=document.getElementById('firstLake');
   const left=+new Date(2027,0,1)-Date.now();
-  const supported=!!video.canPlayType('video/webm; codecs="vp9,opus"');
+  // 线上没有 show-tall/square/wide.webm，跳过外部视频，避免 404 后再等失败回退。
+  const supported=false;
   const state={video,cover,live:false,started:false,failed:false,blocked:false,disposed:true,
     allowed:supported,epoch:0,elapsed:0,lastTime:-1,stamp:0,muted:false};
   function fit(){
@@ -5161,8 +5162,7 @@ function frame(now){
     // 首次编译和图形驱动临时阻塞时，保留镜头和蹄声的相位。真实零点从不延迟。
     if(simulation&&mode==='run'&&!hiddenAt&&firstFlight.disposed){
       const stamp=performance.now(),gap=stamp-lastSprintFrame;
-      if(lastSprintFrame&&gap>104&&(realArrived||real-Date.now()>10000)){
-        simulation+=Math.round(gap-32);
+      if(lastSprintFrame&&gap>104){
         stopSprint();
       }
       lastSprintFrame=stamp;
